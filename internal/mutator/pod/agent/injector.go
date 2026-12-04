@@ -49,12 +49,15 @@ const (
 
 	// ProjectedTokenVolumeName is the name of the volume holding the token injected when the Pod has
 	// automountServiceAccountToken disabled.
-	ProjectedTokenVolumeName = "nr-kube-api-access-injected"
+	ProjectedTokenVolumeName = "nr-kube-api-access-injected" //nolint:gosec // A volume name, not a credential.
 
 	// ServiceAccountMountPath is where client-go expects to find the in-cluster credentials.
 	ServiceAccountMountPath = "/var/run/secrets/kubernetes.io/serviceaccount"
 
 	rootCAConfigMapName = "kube-root-ca.crt"
+
+	// projectedTokenFileMode is the mode of the files in the projected volume, matching Kubernetes' own kube-api-access.
+	projectedTokenFileMode int32 = 0o444
 
 	defaultProjectedTokenExpirationSeconds int64 = 3600
 	// minProjectedTokenExpirationSeconds is the minimum accepted by kubelet.
@@ -415,7 +418,7 @@ func (i *injector) projectedTokenVolume() corev1.Volume {
 		Name: ProjectedTokenVolumeName,
 		VolumeSource: corev1.VolumeSource{
 			Projected: &corev1.ProjectedVolumeSource{
-				DefaultMode: ptr.To[int32](0o444),
+				DefaultMode: ptr.To(projectedTokenFileMode),
 				Sources: []corev1.VolumeProjection{
 					{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{
 						Path:              "token",

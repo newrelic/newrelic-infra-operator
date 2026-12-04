@@ -16,9 +16,9 @@ import (
 	"github.com/newrelic/newrelic-infra-operator/internal/webhook"
 )
 
-func findVolume(p *corev1.Pod, name string) *corev1.Volume {
+func findProjectedTokenVolume(p *corev1.Pod) *corev1.Volume {
 	for i := range p.Spec.Volumes {
-		if p.Spec.Volumes[i].Name == name {
+		if p.Spec.Volumes[i].Name == agent.ProjectedTokenVolumeName {
 			return &p.Spec.Volumes[i]
 		}
 	}
@@ -36,110 +36,114 @@ func mountsToken(c corev1.Container) bool {
 	return false
 }
 
-func Test_Mutate_projected_token(t *testing.T) {
-	t.Parallel()
+func mutateProjectedToken(t *testing.T, enabled bool, p *corev1.Pod) *corev1.Pod {
+	t.Helper()
 
-	ctx := testutil.ContextWithDeadline(t)
-	req := webhook.RequestOptions{Namespace: testNamespace}
+	c := fake.NewClientBuilder().WithObjects(getCRB(testResourcePrefix)).Build()
+	config := getConfig()
+	config.AgentConfig.ProjectedToken = agent.ProjectedToken{Enabled: enabled, Audience: "aud"}
 
-	mutate := func(t *testing.T, enabled bool, p *corev1.Pod) *corev1.Pod {
-		t.Helper()
-
-		c := fake.NewClientBuilder().WithObjects(getCRB(testResourcePrefix)).Build()
-		config := getConfig()
-		config.AgentConfig.ProjectedToken = agent.ProjectedToken{Enabled: enabled, Audience: "aud"}
-
-		i, err := config.New(c, c, testr.New(t))
-		if err != nil {
-			t.Fatalf("creating injector: %v", err)
-		}
-
-		if err := i.Mutate(ctx, p, req); err != nil {
-			t.Fatalf("mutating Pod: %v", err)
-		}
-
-		return p
+	i, err := config.New(c, c, testr.New(t))
+	if err != nil {
+		t.Fatalf("creating injector: %v", err)
 	}
 
-	t.Run("when_automount_is_disabled_on_the_pod_and_feature_enabled", func(t *testing.T) {
-		t.Parallel()
+	if err := i.Mutate(testutil.ContextWithDeadline(t), p, webhook.RequestOptions{Namespace: testNamespace}); err != nil {
+		t.Fatalf("mutating Pod: %v", err)
+	}
 
-		p := getEmptyPod()
-		p.Spec.AutomountServiceAccountToken = ptr.To(false)
-		p = mutate(t, true, p)
+	return p
+}
 
-		v := findVolume(p, agent.ProjectedTokenVolumeName)
-		if v == nil || v.Projected == nil || len(v.Projected.Sources) != 3 {
-			t.Fatalf("expected projected volume with 3 sources, got %+v", v)
-		}
+func requireTokenProjection(t *testing.T, p *corev1.Pod) {
+	t.Helper()
 
-		tok := v.Projected.Sources[0].ServiceAccountToken
-		if tok == nil || *tok.ExpirationSeconds != 3600 || tok.Audience != "aud" {
-			t.Fatalf("unexpected token projection: %+v", tok)
-		}
+	v := findProjectedTokenVolume(p)
+	if v == nil || v.Projected == nil || len(v.Projected.Sources) != 3 {
+		t.Fatalf("expected projected volume with 3 sources, got %+v", v)
+	}
 
-		if p.Spec.AutomountServiceAccountToken == nil || *p.Spec.AutomountServiceAccountToken {
-			t.Fatalf("automountServiceAccountToken must stay false")
-		}
+	tok := v.Projected.Sources[0].ServiceAccountToken
+	if tok == nil || *tok.ExpirationSeconds != 3600 || tok.Audience != "aud" {
+		t.Fatalf("unexpected token projection: %+v", tok)
+	}
+}
 
-		if mountsToken(p.Spec.Containers[0]) {
-			t.Fatalf("application container must not mount the token")
-		}
+func requireOnlySidecarMountsToken(t *testing.T, p *corev1.Pod) {
+	t.Helper()
 
-		sidecar := p.Spec.Containers[1]
-		if sidecar.Name != agent.AgentSidecarName || !mountsToken(sidecar) {
-			t.Fatalf("sidecar must mount the token, got %+v", sidecar.VolumeMounts)
-		}
-	})
+	if mountsToken(p.Spec.Containers[0]) {
+		t.Fatalf("application container must not mount the token")
+	}
 
-	t.Run("when_service_account_disabled_automount_so_pod_has_no_token_volume", func(t *testing.T) {
-		t.Parallel()
+	sidecar := p.Spec.Containers[1]
+	if sidecar.Name != agent.AgentSidecarName || !mountsToken(sidecar) {
+		t.Fatalf("sidecar must mount the token, got %+v", sidecar.VolumeMounts)
+	}
+}
 
-		p := mutate(t, true, getEmptyPod())
+func Test_Mutate_projected_token_when_automount_is_disabled_on_the_pod_and_feature_enabled(t *testing.T) {
+	t.Parallel()
 
-		if findVolume(p, agent.ProjectedTokenVolumeName) == nil {
-			t.Fatalf("expected projected volume")
-		}
-	})
+	p := getEmptyPod()
+	p.Spec.AutomountServiceAccountToken = ptr.To(false)
+	p = mutateProjectedToken(t, true, p)
 
-	t.Run("does_nothing_when_pod_already_has_token_volume", func(t *testing.T) {
-		t.Parallel()
+	requireTokenProjection(t, p)
+	requireOnlySidecarMountsToken(t, p)
 
-		p := getEmptyPod()
-		p.Spec.Volumes = []corev1.Volume{{
-			Name: "kube-api-access-abcde",
-			VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
-				Sources: []corev1.VolumeProjection{{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{Path: "token"}}},
-			}},
-		}}
-		p = mutate(t, true, p)
+	if p.Spec.AutomountServiceAccountToken == nil || *p.Spec.AutomountServiceAccountToken {
+		t.Fatalf("automountServiceAccountToken must stay false")
+	}
+}
 
-		if findVolume(p, agent.ProjectedTokenVolumeName) != nil {
-			t.Fatalf("projected volume must not be added")
-		}
-	})
+func Test_Mutate_projected_token_when_service_account_disabled_automount_so_pod_has_no_token_volume(t *testing.T) {
+	t.Parallel()
 
-	t.Run("does_nothing_when_feature_disabled", func(t *testing.T) {
-		t.Parallel()
+	p := mutateProjectedToken(t, true, getEmptyPod())
 
-		p := getEmptyPod()
-		p.Spec.AutomountServiceAccountToken = ptr.To(false)
-		p = mutate(t, false, p)
+	if findProjectedTokenVolume(p) == nil {
+		t.Fatalf("expected projected volume")
+	}
+}
 
-		if findVolume(p, agent.ProjectedTokenVolumeName) != nil || mountsToken(p.Spec.Containers[1]) {
-			t.Fatalf("feature disabled must not change behavior")
-		}
-	})
+func Test_Mutate_projected_token_does_nothing_when_pod_already_has_token_volume(t *testing.T) {
+	t.Parallel()
 
-	t.Run("rejects_expiration_below_kubelet_minimum", func(t *testing.T) {
-		t.Parallel()
+	p := getEmptyPod()
+	p.Spec.Volumes = []corev1.Volume{{
+		Name: "kube-api-access-abcde",
+		VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
+			Sources: []corev1.VolumeProjection{{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{Path: "token"}}},
+		}},
+	}}
+	p = mutateProjectedToken(t, true, p)
 
-		config := getConfig()
-		config.AgentConfig.ProjectedToken = agent.ProjectedToken{Enabled: true, ExpirationSeconds: 60}
+	if findProjectedTokenVolume(p) != nil {
+		t.Fatalf("projected volume must not be added")
+	}
+}
 
-		c := fake.NewClientBuilder().Build()
-		if _, err := config.New(c, c, testr.New(t)); err == nil {
-			t.Fatalf("expected validation error")
-		}
-	})
+func Test_Mutate_projected_token_does_nothing_when_feature_disabled(t *testing.T) {
+	t.Parallel()
+
+	p := getEmptyPod()
+	p.Spec.AutomountServiceAccountToken = ptr.To(false)
+	p = mutateProjectedToken(t, false, p)
+
+	if findProjectedTokenVolume(p) != nil || mountsToken(p.Spec.Containers[1]) {
+		t.Fatalf("feature disabled must not change behavior")
+	}
+}
+
+func Test_Mutate_projected_token_rejects_expiration_below_kubelet_minimum(t *testing.T) {
+	t.Parallel()
+
+	config := getConfig()
+	config.AgentConfig.ProjectedToken = agent.ProjectedToken{Enabled: true, ExpirationSeconds: 60}
+
+	c := fake.NewClientBuilder().Build()
+	if _, err := config.New(c, c, testr.New(t)); err == nil {
+		t.Fatalf("expected validation error")
+	}
 }
