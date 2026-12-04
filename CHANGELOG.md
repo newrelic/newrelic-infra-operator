@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### 🚀 Enhancements
+- Add `config.infraAgentInjection.agentConfig.projectedToken` to give the injected sidecar its own projected ServiceAccount token (with the cluster CA and namespace) when the Pod has `automountServiceAccountToken: false`, so the sidecar can reach the Kubernetes API on EKS Fargate without mounting a token in the application container. Disabled by default.
+
 ## v1.3.0 - 2026-11-09
 
 ### 🛡️ Security notices
