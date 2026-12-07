@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## v1.3.1 - 2026-12-07
+
+### ⛓️ Dependencies
+- Updated go module directive to v1.27.4
+- Updated k8s.io/utils digest to ca04ba5
+- Updated go 0.x dependencies
+- Updated alpine to v3.25.0
+
 ## v1.3.0 - 2026-11-09
 
 ### 🛡️ Security notices
