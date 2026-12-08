@@ -18,7 +18,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated go 0.x dependencies
 - Updated alpine to v3.25.0
 
-
 ## v1.3.0 - 2026-11-09
 
 ### 🛡️ Security notices
