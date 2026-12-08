@@ -22,6 +22,9 @@ spec:
         {{- include "newrelic.common.labels.podLabels" . | nindent 8 }}
     spec:
       serviceAccountName: {{ template "newrelic.common.serviceAccount.name" . }}
+      {{- with include "newrelic-infra-operator.automountServiceAccountToken" . }}
+      {{ . }}
+      {{- end }}
       {{- with include "newrelic.common.securityContext.pod" . }}
       securityContext:
         {{- . | nindent 8 }}
@@ -51,6 +54,9 @@ spec:
           mountPath: /etc/newrelic/newrelic-infra-operator/
         - name: tls-key-cert-pair
           mountPath: /tmp/k8s-webhook-server/serving-certs/
+        {{- if include "newrelic-infra-operator.projectedToken.enabled" . }}
+        {{- include "newrelic-infra-operator.projectedToken.volumeMount" . | nindent 8 }}
+        {{- end }}
         readinessProbe:
           httpGet:
             path: /healthz
@@ -68,6 +74,9 @@ spec:
       - name: tls-key-cert-pair
         secret:
           secretName: {{ include "newrelic-infra-operator.fullname.admission" . }}
+      {{- if include "newrelic-infra-operator.projectedToken.enabled" . }}
+      {{- include "newrelic-infra-operator.projectedToken.volume" . | nindent 6 }}
+      {{- end }}
       {{- with include "newrelic.common.priorityClassName" . }}
       priorityClassName: {{ . }}
       {{- end }}

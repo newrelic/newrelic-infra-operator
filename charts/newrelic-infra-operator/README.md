@@ -73,6 +73,7 @@ Options that can be defined globally include `affinity`, `nodeSelector`, `tolera
 | admissionWebhooksPatchJob.volumeMounts | list | `[]` | Volume mounts to add to the job, you might want to mount tmp if Pod Security Policies. Enforce a read-only root. |
 | admissionWebhooksPatchJob.volumes | list | `[]` | Volumes to add to the job container. |
 | affinity | object | `{}` | Sets pod/node affinities. Can be configured also with `global.affinity` |
+| automountServiceAccountToken | bool | Not set, the Kubernetes default (`true`) applies. | Sets `automountServiceAccountToken` on the ServiceAccounts and on the pods created by the chart (including the admission webhook hook Jobs). When `false` the kubelet does not mount a ServiceAccount token, so the operator cannot reach the Kubernetes API unless `projectedServiceAccountToken` is enabled. |
 | certManager.enabled | bool | `false` | Use cert manager for webhook certs |
 | cluster | string | `""` | Name of the Kubernetes cluster monitored. Mandatory. Can be configured also with `global.cluster` |
 | config | object | See `values.yaml` | Operator configuration |
@@ -97,6 +98,10 @@ Options that can be defined globally include `affinity`, `nodeSelector`, `tolera
 | podAnnotations | object | `{}` | Annotations to add to the pod. |
 | podSecurityContext | object | `{"fsGroup":1001,"runAsGroup":1001,"runAsUser":1001}` | Sets security context (at pod level). Can be configured also with `global.podSecurityContext` |
 | priorityClassName | string | `""` | Sets pod's priorityClassName. Can be configured also with `global.priorityClassName` |
+| projectedServiceAccountToken | object | See `values.yaml` | Mounts a projected ServiceAccount token (plus the cluster CA and the namespace) only in the containers that talk to the Kubernetes API (the operator and the admission webhook create/patch Jobs), at the path where client-go expects it. Requires `automountServiceAccountToken: false`. |
+| projectedServiceAccountToken.audience | string | `""` | Audience of the token. Empty means the API server audience. |
+| projectedServiceAccountToken.enabled | bool | `false` | Whether to add the projected token volume. |
+| projectedServiceAccountToken.expirationSeconds | int | `3600` | Lifetime of the token in seconds. The kubelet renews it before it expires. Must be at least 600. |
 | rbac.pspEnabled | bool | `false` | Whether the chart should create Pod Security Policy objects. |
 | replicas | int | `1` |  |
 | resources | object | `{"limits":{"memory":"80M"},"requests":{"cpu":"100m","memory":"30M"}}` | Resources available for this pod |

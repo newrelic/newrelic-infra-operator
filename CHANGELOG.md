@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 ### enhancement
-- Add `config.infraAgentInjection.agentConfig.projectedToken` to give the injected sidecar its own projected ServiceAccount token (with the cluster CA and namespace) when the Pod has `automountServiceAccountToken: false`, so the sidecar can reach the Kubernetes API on EKS Fargate without mounting a token in the application container. Disabled by default. [769](https://github.com/newrelic/newrelic-infra-operator/pull/769)
+- Add `config.infraAgentInjection.agentConfig.projectedToken` to give the injected sidecar its own projected ServiceAccount token (with the cluster CA and namespace) when the Pod has `automountServiceAccountToken: false`, so the sidecar can reach the Kubernetes API on EKS Fargate without mounting a token in the application container. Disabled by default. Add `automountServiceAccountToken` and `projectedServiceAccountToken` chart values so the operator and the admission webhook Jobs can run with `automountServiceAccountToken: false`. When enabled, a short-lived projected token, the cluster CA and the namespace are mounted only in the operator container and the `create`/`patch` Job containers. [769](https://github.com/newrelic/newrelic-infra-operator/pull/769)
 
 ## v1.3.1 - 2026-12-07
 
