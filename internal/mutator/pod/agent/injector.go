@@ -53,6 +53,7 @@ const (
 	envClusterName            = "CLUSTER_NAME"
 	envDisplayName            = "NRIA_DISPLAY_NAME"
 	envLicenseKey             = "NRIA_LICENSE_KEY"
+	envAppDataDir             = "NRIA_APP_DATA_DIR"
 
 	clusterNameAttribute = "clusterName"
 )
@@ -618,6 +619,10 @@ func standardEnvVar(secretName string, clusterName string) []corev1.EnvVar {
 		{
 			Name:  envPassthorughEnvironment,
 			Value: getAgentPassthroughEnvironment(),
+		},
+		{
+			Name:  envAppDataDir,
+			Value: "/var/db/newrelic-infra/data/app",
 		},
 	}
 }
