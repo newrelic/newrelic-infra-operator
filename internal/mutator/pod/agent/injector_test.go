@@ -1184,7 +1184,7 @@ func Test_Mutate(t *testing.T) {
 			p := getEmptyPod()
 			p.Spec.Volumes = []corev1.Volume{
 				{
-					Name: "tmpfs-user-data-injected",
+					Name: "tmpfs-data-injected",
 				},
 			}
 

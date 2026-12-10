@@ -553,10 +553,6 @@ func standardVolumes() []corev1.VolumeMount {
 			MountPath: "/var/db/newrelic-infra/data",
 		},
 		{
-			Name:      "tmpfs-user-data-injected",
-			MountPath: "/var/db/newrelic-infra/user_data",
-		},
-		{
 			Name:      "tmpfs-tmp-injected",
 			MountPath: "/tmp",
 		},
