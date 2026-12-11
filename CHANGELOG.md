@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### bugfix
+- Set `NRIA_APP_DATA_DIR` on the injected sidecar so the agent creates its own data directories and starts with nri-kubernetes v5, and drop the unused `user_data` volume @TmNguyen12 [#776](https://github.com/newrelic/newrelic-infra-operator/pull/776)
+
 ## v1.3.1 - 2026-12-07
 
 ### ⛓️ Dependencies
