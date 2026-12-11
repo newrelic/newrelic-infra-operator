@@ -431,7 +431,7 @@ func Test_Mutate(t *testing.T) {
 			}
 		})
 
-		t.Run("sets_agent_data_directory_below_an_injected_volume_so_agent_creates_it", func(t *testing.T) {
+		t.Run("sets_agent_data_directory_below_an_injected_volume_mount", func(t *testing.T) {
 			t.Parallel()
 
 			p := getEmptyPod()
