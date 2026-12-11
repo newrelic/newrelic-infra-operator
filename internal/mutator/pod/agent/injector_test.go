@@ -5,6 +5,7 @@ package agent_test
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -427,6 +428,58 @@ func Test_Mutate(t *testing.T) {
 
 			if *infraContainer.SecurityContext.RunAsGroup != *expectedGID {
 				t.Fatalf("unexpected RunAsGroup value %d, expected %d", infraContainer.SecurityContext.RunAsGroup, expectedGID)
+			}
+		})
+
+		t.Run("sets_agent_data_directory_below_an_injected_volume_mount", func(t *testing.T) {
+			t.Parallel()
+
+			p := getEmptyPod()
+
+			c := fake.NewClientBuilder().WithObjects(getCRB(testResourcePrefix)).Build()
+			config := getConfig()
+
+			i, err := config.New(c, c, testr.New(t))
+			if err != nil {
+				t.Fatalf("creating injector: %v", err)
+			}
+
+			if err := i.Mutate(ctx, p, req); err != nil {
+				t.Fatalf("mutating Pod: %v", err)
+			}
+
+			infraContainer := infraContainer(t, p)
+
+			appDataDir := ""
+
+			for _, env := range infraContainer.Env {
+				if env.Name == "NRIA_APP_DATA_DIR" {
+					appDataDir = env.Value
+				}
+			}
+
+			if appDataDir == "" {
+				t.Fatalf("env NRIA_APP_DATA_DIR not set on injected container, got: %v", infraContainer.Env)
+			}
+
+			agentDirs := []string{appDataDir, filepath.Join(appDataDir, "data"), filepath.Join(appDataDir, "user_data")}
+			belowVolume := false
+
+			for _, mount := range infraContainer.VolumeMounts {
+				for _, dir := range agentDirs {
+					if mount.MountPath == dir {
+						t.Fatalf("agent directory %q must not be a volume mount, the agent rejects mounts it does not own", dir)
+					}
+				}
+
+				if strings.HasPrefix(appDataDir, mount.MountPath+"/") {
+					belowVolume = true
+				}
+			}
+
+			if !belowVolume {
+				t.Fatalf("agent data directory %q is not below any injected volume mount, got: %v",
+					appDataDir, infraContainer.VolumeMounts)
 			}
 		})
 
@@ -1131,7 +1184,7 @@ func Test_Mutate(t *testing.T) {
 			p := getEmptyPod()
 			p.Spec.Volumes = []corev1.Volume{
 				{
-					Name: "tmpfs-user-data-injected",
+					Name: "tmpfs-data-injected",
 				},
 			}
 

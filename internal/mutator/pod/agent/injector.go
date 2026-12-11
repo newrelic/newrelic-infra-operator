@@ -53,6 +53,7 @@ const (
 	envClusterName            = "CLUSTER_NAME"
 	envDisplayName            = "NRIA_DISPLAY_NAME"
 	envLicenseKey             = "NRIA_LICENSE_KEY"
+	envAppDataDir             = "NRIA_APP_DATA_DIR"
 
 	clusterNameAttribute = "clusterName"
 )
@@ -552,10 +553,6 @@ func standardVolumes() []corev1.VolumeMount {
 			MountPath: "/var/db/newrelic-infra/data",
 		},
 		{
-			Name:      "tmpfs-user-data-injected",
-			MountPath: "/var/db/newrelic-infra/user_data",
-		},
-		{
 			Name:      "tmpfs-tmp-injected",
 			MountPath: "/tmp",
 		},
@@ -618,6 +615,10 @@ func standardEnvVar(secretName string, clusterName string) []corev1.EnvVar {
 		{
 			Name:  envPassthorughEnvironment,
 			Value: getAgentPassthroughEnvironment(),
+		},
+		{
+			Name:  envAppDataDir,
+			Value: "/var/db/newrelic-infra/data/app",
 		},
 	}
 }
