@@ -47,6 +47,22 @@ const (
 	// AgentSidecarName is the name of the container injected.
 	AgentSidecarName = "newrelic-infrastructure-sidecar"
 
+	// ProjectedTokenVolumeName is the name of the volume holding the token injected when the Pod has
+	// automountServiceAccountToken disabled.
+	ProjectedTokenVolumeName = "nr-kube-api-access-injected" //nolint:gosec // A volume name, not a credential.
+
+	// ServiceAccountMountPath is where client-go expects to find the in-cluster credentials.
+	ServiceAccountMountPath = "/var/run/secrets/kubernetes.io/serviceaccount"
+
+	rootCAConfigMapName = "kube-root-ca.crt"
+
+	// projectedTokenFileMode is the mode of the files in the projected volume, matching Kubernetes' own kube-api-access.
+	projectedTokenFileMode int32 = 0o444
+
+	defaultProjectedTokenExpirationSeconds int64 = 3600
+	// minProjectedTokenExpirationSeconds is the minimum accepted by kubelet.
+	minProjectedTokenExpirationSeconds int64 = 600
+
 	envCustomAttribute        = "NRIA_CUSTOM_ATTRIBUTES"
 	envPassthorughEnvironment = "NRIA_PASSTHROUGH_ENVIRONMENT"
 	envNodeName               = "NRK8S_NODE_NAME"
@@ -172,6 +188,7 @@ func (config InjectorConfig) New(client, noCacheClient client.Client, logger log
 		ClusterName:        config.ClusterName,
 		Image:              config.AgentConfig.Image,
 		PodSecurityContext: config.AgentConfig.PodSecurityContext,
+		ProjectedToken:     config.AgentConfig.ProjectedToken,
 		Container:          containerToInject,
 	}
 
@@ -246,6 +263,12 @@ func (config InjectorConfig) validate() error {
 
 	if config.ResourcePrefix == "" {
 		return fmt.Errorf("%w: %s", errEmpty, "config.infraAgentInjection.ResourcePrefix")
+	}
+
+	if pt := config.AgentConfig.ProjectedToken; pt.Enabled && pt.ExpirationSeconds != 0 &&
+		pt.ExpirationSeconds < minProjectedTokenExpirationSeconds {
+		//nolint:err113
+		return fmt.Errorf("projectedToken.expirationSeconds must be at least %d", minProjectedTokenExpirationSeconds)
 	}
 
 	customAttributeNames := map[string]struct{}{}
@@ -340,10 +363,82 @@ func (i *injector) Mutate(ctx context.Context, pod *corev1.Pod, requestOptions w
 		},
 	)
 
+	if i.needsProjectedToken(pod) {
+		pod.Spec.Volumes = append(pod.Spec.Volumes, i.projectedTokenVolume())
+		containerToInject.VolumeMounts = append(containerToInject.VolumeMounts, corev1.VolumeMount{
+			Name:      ProjectedTokenVolumeName,
+			MountPath: ServiceAccountMountPath,
+			ReadOnly:  true,
+		})
+	}
+
 	pod.Spec.Containers = append(pod.Spec.Containers, containerToInject)
-	pod.Spec.Volumes = append(pod.Spec.Volumes, toEmptyDirVolumes(containerToInject.VolumeMounts)...)
+	pod.Spec.Volumes = append(pod.Spec.Volumes, toEmptyDirVolumes(i.container.VolumeMounts)...)
 
 	return nil
+}
+
+// needsProjectedToken returns true when the feature is enabled and the Pod has no ServiceAccount token volume.
+//
+// The built-in ServiceAccount admission plugin runs before this webhook and adds the token volume unless
+// automountServiceAccountToken is false on the Pod or on its ServiceAccount, so looking at the Pod spec covers both.
+func (i *injector) needsProjectedToken(pod *corev1.Pod) bool {
+	if !i.config.AgentConfig.ProjectedToken.Enabled {
+		return false
+	}
+
+	if pod.Spec.AutomountServiceAccountToken != nil && !*pod.Spec.AutomountServiceAccountToken {
+		return true
+	}
+
+	for _, v := range pod.Spec.Volumes {
+		if v.Projected == nil {
+			continue
+		}
+
+		for _, s := range v.Projected.Sources {
+			if s.ServiceAccountToken != nil {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
+func (i *injector) projectedTokenVolume() corev1.Volume {
+	cfg := i.config.AgentConfig.ProjectedToken
+
+	expiration := cfg.ExpirationSeconds
+	if expiration == 0 {
+		expiration = defaultProjectedTokenExpirationSeconds
+	}
+
+	return corev1.Volume{
+		Name: ProjectedTokenVolumeName,
+		VolumeSource: corev1.VolumeSource{
+			Projected: &corev1.ProjectedVolumeSource{
+				DefaultMode: ptr.To(projectedTokenFileMode),
+				Sources: []corev1.VolumeProjection{
+					{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{
+						Path:              "token",
+						ExpirationSeconds: &expiration,
+						Audience:          cfg.Audience,
+					}},
+					{ConfigMap: &corev1.ConfigMapProjection{
+						LocalObjectReference: corev1.LocalObjectReference{Name: rootCAConfigMapName},
+						Items:                []corev1.KeyToPath{{Key: "ca.crt", Path: "ca.crt"}},
+					}},
+					{DownwardAPI: &corev1.DownwardAPIProjection{
+						Items: []corev1.DownwardAPIVolumeFile{{
+							Path:     "namespace",
+							FieldRef: &corev1.ObjectFieldSelector{APIVersion: "v1", FieldPath: "metadata.namespace"},
+						}},
+					}},
+				},
+			},
+		},
+	}
 }
 
 func (i *injector) shouldInjectContainer(ctx context.Context, pod *corev1.Pod, namespace string) (bool, error) {
@@ -504,6 +599,7 @@ type configHash struct {
 	ClusterName          string
 	Image                Image
 	PodSecurityContext   PodSecurityContext
+	ProjectedToken       ProjectedToken
 	ResourceRequirements *corev1.ResourceRequirements
 	ExtraEnvVars         map[string]string
 	Container            corev1.Container

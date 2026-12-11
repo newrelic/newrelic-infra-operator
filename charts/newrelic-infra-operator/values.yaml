@@ -72,6 +72,24 @@ serviceAccount:
   # Specify any annotations to add to the ServiceAccount
   annotations:
 
+# -- (bool) Sets `automountServiceAccountToken` on the ServiceAccounts and on the pods created by the chart (including the
+# admission webhook hook Jobs). When `false` the kubelet does not mount a ServiceAccount token, so the operator cannot reach
+# the Kubernetes API unless `projectedServiceAccountToken` is enabled.
+# @default -- Not set, the Kubernetes default (`true`) applies.
+automountServiceAccountToken:
+
+# -- Mounts a projected ServiceAccount token (plus the cluster CA and the namespace) only in the containers that talk to
+# the Kubernetes API (the operator and the admission webhook create/patch Jobs), at the path where client-go expects it.
+# Requires `automountServiceAccountToken: false`.
+# @default -- See `values.yaml`
+projectedServiceAccountToken:
+  # -- (bool) Whether to add the projected token volume.
+  enabled: false
+  # -- Lifetime of the token in seconds. The kubelet renews it before it expires. Must be at least 600.
+  expirationSeconds: 3600
+  # -- Audience of the token. Empty means the API server audience.
+  audience: ""
+
 # -- Annotations to add to the pod.
 podAnnotations: {}
 
@@ -225,3 +243,11 @@ config:
       # podSecurityContext:
       #   RunAsUser:
       #   RunAsGroup:
+
+      # -- projectedToken injects an explicit, short-lived ServiceAccount token (plus CA and namespace) mounted ONLY in the
+      # injected sidecar, for Pods with `automountServiceAccountToken: false` (on the Pod or its ServiceAccount).
+      # Application containers keep receiving no API credentials. Disabled by default.
+      # projectedToken:
+      #   enabled: true
+      #   expirationSeconds: 3600  # kubelet minimum is 600
+      #   audience: ""             # empty = API server default

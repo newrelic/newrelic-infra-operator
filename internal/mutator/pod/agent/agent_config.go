@@ -16,6 +16,20 @@ type InfraAgentConfig struct {
 	Image              Image              `json:"image"`
 	PodSecurityContext PodSecurityContext `json:"podSecurityContext"`
 	CustomAttributes   CustomAttributes   `json:"customAttributes"`
+	ProjectedToken     ProjectedToken     `json:"projectedToken"`
+}
+
+// ProjectedToken configures the injection of an explicit, short-lived ServiceAccount token that is mounted only
+// into the injected sidecar. It is used for Pods which have automountServiceAccountToken disabled, either in the
+// Pod spec or in the ServiceAccount, so the application containers still do not receive any API credentials.
+type ProjectedToken struct {
+	// Enabled turns on the injection. Disabled by default so existing behavior does not change.
+	Enabled bool `json:"enabled"`
+	// ExpirationSeconds is the requested token lifetime. Kubelet enforces a minimum of 600 and refreshes the
+	// file on disk before it expires.
+	ExpirationSeconds int64 `json:"expirationSeconds"`
+	// Audience of the token. Empty means the API server default audience.
+	Audience string `json:"audience"`
 }
 
 // Image config.
