@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-### bugfix
+## v1.3.2 - 2026-12-14
+
+### 🐞 Bug fixes
 - Set `NRIA_APP_DATA_DIR` on the injected sidecar so the agent creates its own data directories and starts with nri-kubernetes v5, and drop the unused `user_data` volume @TmNguyen12 [#776](https://github.com/newrelic/newrelic-infra-operator/pull/776)
+
+### ⛓️ Dependencies
+- Updated go module directive to v1.27.5
+- Updated go 0.x dependencies to v0.37.4
+- Updated k8s.io/utils digest
 
 ## v1.3.1 - 2026-12-07
 
