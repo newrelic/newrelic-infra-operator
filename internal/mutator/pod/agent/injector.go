@@ -51,6 +51,9 @@ const (
 	// automountServiceAccountToken disabled.
 	ProjectedTokenVolumeName = "nr-kube-api-access-injected" //nolint:gosec // A volume name, not a credential.
 
+	// defaultTokenVolumePrefix is the name prefix of the volume the ServiceAccount admission plugin adds with the default token.
+	defaultTokenVolumePrefix = "kube-api-access-"
+
 	// ServiceAccountMountPath is where client-go expects to find the in-cluster credentials.
 	ServiceAccountMountPath = "/var/run/secrets/kubernetes.io/serviceaccount"
 
@@ -378,10 +381,13 @@ func (i *injector) Mutate(ctx context.Context, pod *corev1.Pod, requestOptions w
 	return nil
 }
 
-// needsProjectedToken returns true when the feature is enabled and the Pod has no ServiceAccount token volume.
+// needsProjectedToken returns true when the feature is enabled and the Pod has no default ServiceAccount token volume.
 //
-// The built-in ServiceAccount admission plugin runs before this webhook and adds the token volume unless
-// automountServiceAccountToken is false on the Pod or on its ServiceAccount, so looking at the Pod spec covers both.
+// The built-in ServiceAccount admission plugin runs before this webhook and adds the default token volume
+// (kube-api-access-*) unless automountServiceAccountToken is false on the Pod or on its ServiceAccount, so looking for
+// that volume covers both. Other ServiceAccount token projections do not count, because their audience and mount path
+// are not meant for the Kubernetes API. Istio and Linkerd add them from webhooks that run before this one, and IRSA, or
+// the Pod manifest itself, can add them too.
 func (i *injector) needsProjectedToken(pod *corev1.Pod) bool {
 	if !i.config.AgentConfig.ProjectedToken.Enabled {
 		return false
@@ -392,14 +398,8 @@ func (i *injector) needsProjectedToken(pod *corev1.Pod) bool {
 	}
 
 	for _, v := range pod.Spec.Volumes {
-		if v.Projected == nil {
-			continue
-		}
-
-		for _, s := range v.Projected.Sources {
-			if s.ServiceAccountToken != nil {
-				return false
-			}
+		if v.Projected != nil && strings.HasPrefix(v.Name, defaultTokenVolumePrefix) {
+			return false
 		}
 	}
 

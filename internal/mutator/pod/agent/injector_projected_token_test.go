@@ -124,6 +124,58 @@ func Test_Mutate_projected_token_does_nothing_when_pod_already_has_token_volume(
 	}
 }
 
+// otherTokenVolume is a ServiceAccount token projection that is not the default API token, like the ones Istio, Linkerd
+// or IRSA add. Webhooks that sort before this one have already added them when the pod reaches the injector.
+func otherTokenVolume(name, audience string) corev1.Volume {
+	return corev1.Volume{
+		Name: name,
+		VolumeSource: corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{
+			Sources: []corev1.VolumeProjection{{ServiceAccountToken: &corev1.ServiceAccountTokenProjection{
+				Path:     name,
+				Audience: audience,
+			}}},
+		}},
+	}
+}
+
+func Test_Mutate_projected_token_is_added_when_pod_has_an_unrelated_token_projection(t *testing.T) {
+	t.Parallel()
+
+	for name, volume := range map[string]corev1.Volume{
+		"istio":   otherTokenVolume("istio-token", "istio-ca"),
+		"irsa":    otherTokenVolume("aws-iam-token", "sts.amazonaws.com"),
+		"own":     otherTokenVolume("my-token", "my-audience"),
+		"no-aud.": otherTokenVolume("other", ""),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			// automountServiceAccountToken is nil on the pod, the ServiceAccount disabled it, so there is no kube-api-access volume.
+			p := getEmptyPod()
+			p.Spec.Volumes = []corev1.Volume{volume}
+			p = mutateProjectedToken(t, true, p)
+
+			requireTokenProjection(t, p)
+			requireOnlySidecarMountsToken(t, p)
+		})
+	}
+}
+
+func Test_Mutate_projected_token_does_nothing_when_pod_has_the_default_token_and_an_unrelated_projection(t *testing.T) {
+	t.Parallel()
+
+	p := getEmptyPod()
+	p.Spec.Volumes = []corev1.Volume{
+		otherTokenVolume("istio-token", "istio-ca"),
+		otherTokenVolume("kube-api-access-abcde", ""),
+	}
+	p = mutateProjectedToken(t, true, p)
+
+	if findProjectedTokenVolume(p) != nil {
+		t.Fatalf("projected volume must not be added, the default token is already there")
+	}
+}
+
 func Test_Mutate_projected_token_does_nothing_when_feature_disabled(t *testing.T) {
 	t.Parallel()
 
